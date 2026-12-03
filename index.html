@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>五子棋 · AI 系列赛直播</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --card:#ffffff; --line:#e6e8ec; --ink:#101828; --muted:#667085;
+    --soft:#98a2b3; --accent:#e11d48; --ok:#0e9f6e; --warn:#d97706;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:14px/1.6 ui-sans-serif,system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1100px;margin:0 auto;padding:22px 20px 44px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;
+         margin-bottom:16px;flex-wrap:wrap}
+  h1{font-size:19px;margin:0 0 4px;letter-spacing:.3px}
+  .sub{color:var(--muted);font-size:12.5px;max-width:640px;overflow:hidden;
+       text-overflow:ellipsis;white-space:nowrap}
+  .hint{color:var(--soft);font-size:12px;letter-spacing:.3px}
+  main{display:flex;gap:18px;align-items:flex-start}
+  .boardcard{
+    position:relative;background:var(--card);border:1px solid var(--line);
+    border-radius:16px;padding:14px;box-shadow:0 1px 2px rgba(16,24,40,.05);
+    flex:0 0 auto;
+  }
+  canvas{display:block;border-radius:10px}
+  .overlay{
+    position:absolute;inset:14px;border-radius:10px;display:none;
+    align-items:center;justify-content:center;background:rgba(255,255,255,.86);
+    backdrop-filter:blur(2px);
+  }
+  .overlay.show{display:flex}
+  .ov{text-align:center}
+  .ovnum{font-size:96px;font-weight:800;line-height:1;color:var(--ink);
+         font-variant-numeric:tabular-nums}
+  .ovtxt{margin-top:10px;color:var(--muted);font-size:13px}
+
+  .overlay.finish{background:transparent;backdrop-filter:none;align-items:flex-start;
+                  pointer-events:none}
+  .overlay.finish .ov{background:rgba(255,255,255,.97);border:1px solid var(--line);
+                      border-radius:14px;padding:9px 18px;margin-top:6px;
+                      box-shadow:0 10px 26px rgba(16,24,40,.14);max-width:92%}
+  .overlay.finish .ovnum{font-size:18px;letter-spacing:.3px;white-space:nowrap}
+  .overlay.finish .ovtxt{margin-top:3px;font-size:12px;white-space:nowrap;
+                         color:var(--soft)}
+
+  .panel{flex:1;min-width:340px;display:flex;flex-direction:column;gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+        padding:14px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+
+  .players{display:flex;flex-direction:column;gap:10px}
+  .player{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:12px;
+          background:#fafbfc;border:1px solid #eef0f3}
+  .player.active{background:#fffdf7;border-color:#f3e2bd}
+  .dot{width:26px;height:26px;border-radius:50%;flex:0 0 auto}
+  .dot.black{background:radial-gradient(circle at 32% 28%,#6b7280,#111827 62%,#030712)}
+  .dot.white{background:radial-gradient(circle at 32% 28%,#fff,#f1f2f4 60%,#cfd2d8);
+             border:1px solid #d8dbe1}
+  .pinfo{flex:1;min-width:0}
+  .pline{display:flex;align-items:center;gap:8px}
+  .pname{font-weight:600;letter-spacing:.2px;white-space:nowrap;overflow:hidden;
+         text-overflow:ellipsis;max-width:190px}
+  .pside{font-size:11.5px;color:var(--soft)}
+  .pmeta{color:var(--soft);font-size:12px;margin-top:1px;
+         font-variant-numeric:tabular-nums}
+  .tag{font-size:11.5px;padding:1px 8px;border-radius:999px;border:1px solid #e4e7ec;
+       color:var(--muted);background:#fff;white-space:nowrap}
+  .tag.ready{color:#0b7a55;background:#e7f8f1;border-color:#bfe9d9}
+  .tag.think{color:#9a3412;background:#fff4e6;border-color:#fcd9b6}
+  .tag.win{color:#fff;background:#0e9f6e;border-color:#0e9f6e}
+  .tag.lose{color:var(--muted);background:#f2f4f7;border-color:#e4e7ec}
+  .tag.draw{color:#3730a3;background:#eef2ff;border-color:#dbe2ff}
+
+  .statusline{font-size:14px;font-weight:600;letter-spacing:.2px}
+  .scoreline{margin-top:5px;color:var(--muted);font-size:12.5px;
+             font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:6px;
+             align-items:center}
+  .pill{background:#f2f4f7;border:1px solid #e9ecf1;border-radius:999px;
+        padding:1px 9px;font-size:12px;color:#344054}
+  .pill.on{background:#101828;color:#fff;border-color:#101828}
+
+  .history{margin-top:9px;border-top:1px dashed var(--line);padding-top:8px;
+           display:flex;flex-direction:column;gap:5px}
+  .history:empty{display:none}
+  .hrow{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);
+        font-variant-numeric:tabular-nums}
+  .hg{color:var(--soft);width:38px;flex:none}
+  .hwin{font-weight:600;color:var(--ink)}
+  .hside{border-radius:999px;padding:0 7px;font-size:11px;line-height:17px;flex:none}
+  .hside.black{background:#101828;color:#fff}
+  .hside.white{background:#fff;color:#101828;border:1px solid var(--line)}
+  .hside.draw{background:#eef2ff;color:#3730a3;border:1px solid #dbe2ff}
+  .hmeta{margin-left:auto;color:var(--soft)}
+
+  .stats{display:flex;flex-direction:column;gap:9px}
+  .srow{display:flex;flex-direction:column;gap:4px}
+  .shead{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);
+         font-variant-numeric:tabular-nums}
+  .shead b{color:var(--ink);font-weight:600}
+  .bar{height:7px;border-radius:999px;background:#eef0f3;overflow:hidden;display:flex}
+  .bar i{display:block;height:100%}
+  .bar .t{background:#3f4756}
+  .bar .w{background:#dfe3e9}
+
+  .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .btn{
+    appearance:none;border:1px solid #d0d5dd;background:#fff;color:var(--ink);
+    padding:7px 14px;border-radius:10px;font:inherit;font-size:13px;cursor:pointer;
+    transition:.15s;letter-spacing:.2px;
+  }
+  .btn:hover{border-color:#98a2b3;background:#fafbfc}
+  .btn.primary{background:#101828;border-color:#101828;color:#fff}
+  .btn.primary:hover{background:#1d2939}
+  .btn.ghost{background:#fff;color:#344054;font-size:12.5px;padding:6px 11px}
+  .btn:active{transform:translateY(1px)}
+  .chk{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px;
+       margin-left:2px;cursor:pointer;user-select:none}
+  .namesrow{display:flex;gap:8px;width:100%;flex-wrap:wrap}
+  .field{display:flex;align-items:center;gap:6px;background:#fafbfc;border:1px solid #eef0f3;
+         border-radius:10px;padding:4px 8px;flex:1;min-width:180px}
+  .field span{font-size:12px;color:var(--soft);white-space:nowrap}
+  .field input{border:0;background:transparent;font:inherit;font-size:13px;color:var(--ink);
+               outline:none;width:100%;min-width:0;padding:2px 0}
+  .copyrow{display:flex;gap:8px;flex-wrap:wrap;width:100%}
+
+  .logcard{display:flex;flex-direction:column;min-height:180px}
+  .loghead{font-size:12.5px;color:var(--muted);letter-spacing:.4px;margin-bottom:8px}
+  .loghint{font-size:11.5px;color:var(--soft);margin:-4px 0 8px}
+  .movelist{
+    list-style:none;margin:0;padding:0;max-height:300px;overflow:auto;
+    display:flex;flex-direction:column;gap:3px;font-variant-numeric:tabular-nums;
+  }
+  .movelist li{display:flex;align-items:baseline;gap:8px;font-size:13px;
+               padding:2px 0;border-bottom:1px dashed #f0f2f5}
+  .mi{width:26px;color:var(--soft);font-size:11.5px;text-align:right}
+  .ms{width:14px;text-align:center}
+  .ms.black{color:#111827}
+  .ms.white{color:#98a2b3}
+  .mc{font-weight:600;letter-spacing:.6px;width:38px}
+  .mt{width:50px;padding-right:8px;color:var(--soft);font-size:11.5px;text-align:right}
+  .mn{color:var(--muted);font-size:12px;flex:1;min-width:0;overflow:hidden;
+      text-overflow:ellipsis;white-space:nowrap}
+  .movelist li.hasnote{cursor:pointer}
+  .movelist li.hasnote:hover .mn{color:var(--ink)}
+  /* 点一下展开：这一行的备注从单行省略变多行全文 */
+  .mn.open{white-space:normal;text-overflow:clip;overflow:visible;
+            word-break:break-word;line-height:1.55;color:var(--ink)}
+  .noteitem{border-bottom:none;padding-left:40px}
+  .empty{color:var(--soft);font-size:12.5px}
+
+  /* 悬停浮层：显示被省略的完整备注 */
+  .tip{position:fixed;z-index:30;max-width:340px;background:#101828;color:#fff;
+       font-size:12px;line-height:1.6;padding:8px 11px;border-radius:9px;
+       box-shadow:0 10px 28px rgba(16,24,40,.26);pointer-events:none;
+       opacity:0;transform:translateY(4px);transition:opacity .13s,transform .13s;
+       white-space:pre-wrap;word-break:break-word;left:0;top:0}
+  .tip.show{opacity:1;transform:translateY(0)}
+
+  .toast{
+    position:fixed;left:50%;bottom:28px;transform:translate(-50%,12px);
+    background:#101828;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;
+    opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:80vw;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:1000px){
+    main{flex-direction:column}
+    .panel{width:100%;min-width:0}
+    .boardcard{align-self:center}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>五子棋 · AI 系列赛</h1>
+      <div class="sub" id="sub">正在连接本地服务…</div>
+    </div>
+    <div class="hint">三局两胜 · 每局交换黑白 · 15×15 · 五连即胜 · 打完自动存档</div>
+  </header>
+
+  <main>
+    <section class="boardcard">
+      <canvas id="board"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="ov">
+          <div class="ovnum" id="ovnum"></div>
+          <div class="ovtxt" id="ovtxt"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="card">
+        <div class="statusline" id="statusline">正在加载…</div>
+        <div class="scoreline" id="scoreline"></div>
+        <div class="history" id="history"></div>
+      </div>
+
+      <div class="card players">
+        <div class="player" id="row-black">
+          <span class="dot black"></span>
+          <div class="pinfo">
+            <div class="pline"><span class="pname" id="name-black">黑棋</span>
+              <span class="pside" id="sidehint-black">先手</span>
+              <span class="tag" id="tag-black">未准备</span></div>
+            <div class="pmeta" id="meta-black">—</div>
+          </div>
+        </div>
+        <div class="player" id="row-white">
+          <span class="dot white"></span>
+          <div class="pinfo">
+            <div class="pline"><span class="pname" id="name-white">白棋</span>
+              <span class="pside" id="sidehint-white">后手</span>
+              <span class="tag" id="tag-white">未准备</span></div>
+            <div class="pmeta" id="meta-white">—</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card stats" id="statscard">
+        <div class="srow">
+          <div class="shead"><span id="sname-black">—</span><span id="sval-black">—</span></div>
+          <div class="bar"><i class="t" id="sbar-black-t" style="width:0%"></i><i class="w" id="sbar-black-w" style="width:0%"></i></div>
+        </div>
+        <div class="srow">
+          <div class="shead"><span id="sname-white">—</span><span id="sval-white">—</span></div>
+          <div class="bar"><i class="t" id="sbar-white-t" style="width:0%"></i><i class="w" id="sbar-white-w" style="width:0%"></i></div>
+        </div>
+      </div>
+
+      <div class="card actions">
+        <div class="namesrow">
+          <label class="field"><span>黑方名</span><input id="in-black" value="" placeholder="可留空，由 AI 自报模型名" /></label>
+          <label class="field"><span>白方名</span><input id="in-white" value="" placeholder="可留空，由 AI 自报模型名" /></label>
+        </div>
+        <div class="copyrow">
+          <button class="btn ghost" id="copy-black">复制「黑方」开场指令</button>
+          <button class="btn ghost" id="copy-white">复制「白方」开场指令</button>
+        </div>
+        <div class="copyrow">
+          <button id="btn-reset" class="btn">重开系列赛</button>
+          <button id="btn-clear" class="btn">换人重开</button>
+          <label class="chk"><input type="checkbox" id="manual" /> 人工代下</label>
+        </div>
+      </div>
+
+      <div class="card logcard">
+        <div class="loghead" id="loghead">本局记录</div>
+        <div class="loghint">备注被省略时，鼠标悬停看全文，或点这一行展开 / 收起</div>
+        <ol class="movelist" id="movelist"></ol>
+      </div>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast"></div>
+  <div class="tip" id="tip"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var CN = { black: "黑棋", white: "白棋" };
+  var COLS = "ABCDEFGHIJKLMNO";
+  var W = 560, PAD = 36, GAP = (W - PAD * 2) / 14, RAD = GAP * 0.43;
+  var STARS = [[4, 4], [4, 8], [4, 12], [8, 4], [8, 8], [8, 12], [12, 4], [12, 8], [12, 12]];
+  var REASON = { five: "五连", full: "棋盘已满", resign: "对手认输" };
+
+  var S = null, D = null, ROOT = "", offset = 0, polling = false, moveSig = "", conn = null;
+  var expanded = {};   // 已展开的备注行，key = "局号-手数"，重渲染后仍然保留
+
+  function $(id) { return document.getElementById(id); }
+  function esc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function serverNow() { return Date.now() + offset; }
+
+  /* 名字统一走简称显示，全名放进 title，鼠标停一下就能看到 */
+  function disp(p) {
+    if (!p) return "";
+    return p.short || p.name || "";
+  }
+  function full(p) {
+    return p ? (p.name || "") : "";
+  }
+  function setText(el, shortName, fullName) {
+    if (!el) return;
+    el.textContent = shortName;
+    if (fullName && fullName !== shortName) el.setAttribute("title", fullName);
+    else el.removeAttribute("title");
+  }
+  function fmt(ms) {
+    var v = Math.max(0, Math.round(ms || 0));
+    if (v < 60000) return (v / 1000).toFixed(1) + "s";
+    return Math.floor(v / 60000) + "m" + String(Math.floor(v % 60000 / 1000)).padStart(2, "0") + "s";
+  }
+
+  /* ------------------------------------------------ 棋盘绘制 */
+
+  var cv = $("board"), ctx = cv.getContext("2d");
+  function setupCanvas() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = W * dpr; cv.height = W * dpr;
+    cv.style.width = W + "px"; cv.style.height = W + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  /* 窄屏时按窗口收窄棋盘，坐标换算和点击落点都跟着 W/PAD/GAP 走 */
+  function layout() {
+    var avail = Math.min(560, Math.max(220, window.innerWidth - 88));
+    if (avail === W) return;
+    W = avail;
+    PAD = Math.round(W * 0.064);
+    GAP = (W - PAD * 2) / 14;
+    RAD = GAP * 0.43;
+    setupCanvas();
+    draw();
+  }
+  function rr(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  }
+  function px(i) { return PAD + (i - 1) * GAP; }
+
+  function drawStone(cx, cy, v) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, RAD, 0, Math.PI * 2);
+    var g = ctx.createRadialGradient(cx - RAD * 0.34, cy - RAD * 0.38, RAD * 0.1, cx, cy, RAD * 1.06);
+    if (v === 1) {
+      g.addColorStop(0, "#6b7280"); g.addColorStop(0.38, "#2b3038"); g.addColorStop(1, "#05070a");
+    } else {
+      g.addColorStop(0, "#ffffff"); g.addColorStop(0.62, "#f4f5f7"); g.addColorStop(1, "#cbcfd6");
+    }
+    ctx.fillStyle = g;
+    ctx.shadowColor = "rgba(16,24,40,.28)";
+    ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+    ctx.fill();
+    ctx.restore();
+    if (v === 2) {
+      ctx.beginPath(); ctx.arc(cx, cy, RAD, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(16,24,40,.18)"; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, W);
+    var bg = ctx.createLinearGradient(0, 0, W, W);
+    bg.addColorStop(0, "#f4dcb4"); bg.addColorStop(0.55, "#ebca96"); bg.addColorStop(1, "#dfb981");
+    ctx.fillStyle = bg; rr(ctx, 0, 0, W, W, 12); ctx.fill();
+
+    ctx.strokeStyle = "rgba(120,86,42,.5)"; ctx.lineWidth = 1;
+    for (var i = 0; i < 15; i++) {
+      var p = px(i + 1);
+      ctx.beginPath(); ctx.moveTo(PAD, p); ctx.lineTo(W - PAD, p); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p, PAD); ctx.lineTo(p, W - PAD); ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(96,66,28,.85)"; ctx.lineWidth = 1.6;
+    ctx.strokeRect(PAD, PAD, W - PAD * 2, W - PAD * 2);
+
+    ctx.fillStyle = "rgba(96,66,28,.85)";
+    for (var k = 0; k < STARS.length; k++) {
+      ctx.beginPath(); ctx.arc(px(STARS[k][0]), px(STARS[k][1]), 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = "rgba(110,80,40,.72)";
+    ctx.font = "11px ui-sans-serif,system-ui,sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (var n = 1; n <= 15; n++) {
+      ctx.fillText(String(n), px(n), PAD - 20);
+      ctx.fillText(String(n), PAD - 22, px(n));
+    }
+
+    if (!S) return;
+    for (var y = 1; y <= 15; y++) {
+      for (var x = 1; x <= 15; x++) {
+        var v = S.board[y - 1][x - 1];
+        if (v) drawStone(px(x), px(y), v);
+      }
+    }
+    var res = S.result && S.result.line && S.result.line.length ? S.result : null;
+    var last = S.moves.length ? S.moves[S.moves.length - 1] : null;
+    if (last && !res) {
+      ctx.beginPath(); ctx.arc(px(last.x), px(last.y), 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = "#e11d48"; ctx.fill();
+    }
+    if (res) {
+      ctx.strokeStyle = "#e11d48"; ctx.lineWidth = 2.5;
+      for (var q = 0; q < res.line.length; q++) {
+        ctx.beginPath();
+        ctx.arc(px(res.line[q][0]), px(res.line[q][1]), RAD + 3.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  /* ------------------------------------------------ 数据访问 */
+
+  function playerOfSide(side) {
+    if (!D || !S) return null;
+    var keys = Object.keys(D.players || {});
+    for (var i = 0; i < keys.length; i++) {
+      var p = D.players[keys[i]];
+      if (p.side === side) { p.key = keys[i]; return p; }
+    }
+    return null;
+  }
+  function winsOf(key) {
+    return (S && S.match && S.match.wins && S.match.wins[key]) || 0;
+  }
+  function gameNo() { return (S && S.match && S.match.game) || 1; }
+  function bestOf() { return (S && S.match && S.match.bestOf) || 3; }
+
+  /* ------------------------------------------------ 文案 */
+
+  function resultTitle() {
+    var r = (S && S.result) || {};
+    var reason = REASON[r.reason] || "";
+    var p = playerOfSide(r.winner);
+    if (r.winner === "draw") return "和棋" + (reason ? "（" + reason + "）" : "");
+    return (p ? disp(p) : CN[r.winner] || "") + " 胜" + (reason ? "（" + reason + "）" : "");
+  }
+
+  function tagOf(side) {
+    var p = playerOfSide(side);
+    if (!p) return { text: "待报名", cls: "tag" };
+    if (S.status === "finished") {
+      var w = (S.result || {}).winner;
+      if (w === "draw") return { text: "和", cls: "tag draw" };
+      return w === side ? { text: "本局胜", cls: "tag win" } : { text: "本局负", cls: "tag lose" };
+    }
+    if (S.status === "playing") {
+      return S.turn === side ? { text: "思考中", cls: "tag think" } : { text: "等待", cls: "tag" };
+    }
+    return S.ready[side] ? { text: "已准备", cls: "tag ready" } : { text: "未准备", cls: "tag" };
+  }
+
+  function statusText() {
+    if (!S) return "正在加载…";
+    var b = playerOfSide("black"), w = playerOfSide("white");
+    var st = S.status;
+    if (S.match && S.match.over) {
+      if (S.match.winner === "draw") return "系列赛和棋 · 共 " + S.match.history.length + " 局";
+      var wp = D && D.players ? D.players[S.match.winner] : null;
+      return "系列赛结束：" + (wp ? disp(wp) : "") + " 获胜";
+    }
+    if (st === "idle") {
+      if (!b && !w) return "等待两位选手报名";
+      if (!b && w) return "只有白方就位 · 等黑方";
+      if (b && !w) return "只有黑方就位 · 等白方";
+      var rb = S.ready.black, rw = S.ready.white;
+      if (rb && rw) return "双方已就绪 · 即将开局";
+      if (rb) return disp(b) + " 已就绪 · 等 " + disp(w);
+      if (rw) return disp(w) + " 已就绪 · 等 " + disp(b);
+      return "双方报名完成 · 等两人就绪";
+    }
+    if (st === "countdown") return "双方就绪 · 第 " + gameNo() + " 局倒计时";
+    if (st === "playing") {
+      var p = playerOfSide(S.turn);
+      var sec = Math.max(0, Math.round((serverNow() - (S.turnStartedAt || serverNow())) / 1000));
+      return "第 " + gameNo() + " 局 · 轮到 " + (p ? disp(p) : CN[S.turn]) + " · 本手 " + sec + " 秒";
+    }
+    if (st === "finished") {
+      return "第 " + gameNo() + " 局结束 · 共 " + S.moves.length + " 手 · " +
+             (S.match && S.match.over ? "系列赛已结束" : "双方就绪后自动进入第 " + (gameNo() + 1) + " 局");
+    }
+    return st;
+  }
+
+  /* ------------------------------------------------ 渲染 */
+
+  function renderPlayers() {
+    ["black", "white"].forEach(function (side) {
+      var p = playerOfSide(side);
+      var t = tagOf(side);
+      if (p) setText($("name-" + side), disp(p), full(p));
+      else setText($("name-" + side), side === "black" ? "黑方待报名" : "白方待报名", "");
+      $("sidehint-" + side).textContent = side === "black" ? "先手" : "后手";
+      $("tag-" + side).textContent = t.text;
+      $("tag-" + side).className = t.cls;
+      var meta = "—";
+      if (p) {
+        meta = "已下 " + p.moves + " 手 · 用时 " + fmt(p.thinkMs) +
+               " · 最长 " + fmt(p.maxThinkMs) + " · 等待 " + fmt(p.waitMs);
+      }
+      $("meta-" + side).textContent = meta;
+      var active = S.status === "playing" && S.turn === side;
+      $("row-" + side).className = "player" + (active ? " active" : "");
+    });
+  }
+
+  function renderStats() {
+    var total = (D && D.elapsedMs) || 0;
+    ["black", "white"].forEach(function (side) {
+      var p = playerOfSide(side);
+      if (!p) {
+        setText($("sname-" + side), side === "black" ? "黑方" : "白方", "");
+        $("sval-" + side).textContent = "—";
+        $("sbar-" + side + "-t").style.width = "0%";
+        $("sbar-" + side + "-w").style.width = "0%";
+        return;
+      }
+      var tw = total > 0 ? (p.thinkMs / total * 100) : 0;
+      var ww = total > 0 ? (p.waitMs / total * 100) : 0;
+      setText($("sname-" + side), disp(p), full(p));
+      $("sval-" + side).innerHTML = "用时 <b>" + fmt(p.thinkMs) + "</b> · 等待 " + fmt(p.waitMs);
+      $("sbar-" + side + "-t").style.width = Math.min(100, tw).toFixed(1) + "%";
+      $("sbar-" + side + "-w").style.width = Math.min(100, ww).toFixed(1) + "%";
+    });
+  }
+
+  function renderScore() {
+    var m = (S && S.match) || { players: {}, wins: {} };
+    var keys = Object.keys(m.players || {});
+    var html = '<span class="pill on">第 ' + gameNo() + " / " + bestOf() + " 局</span>";
+    if (!keys.length) {
+      html += '<span class="pill">尚未报名</span>';
+    } else {
+      keys.forEach(function (k) {
+        var p = m.players[k];
+        var d = (D && D.players && D.players[k]) || {};
+        var s = d.short || p.short || p.name;
+        var t = p.name && p.name !== s ? ' title="' + esc(p.name) + '"' : "";
+        html += '<span class="pill"' + t + ">" + esc(s) + " " + winsOf(k) + "</span>";
+      });
+    }
+    if (m.over) html += '<span class="pill">系列赛已结束</span>';
+    $("scoreline").innerHTML = html;
+    renderHistory();
+  }
+
+  function renderHistory() {
+    var box = $("history");
+    var hist = (S && S.match && S.match.history) || [];
+    if (!hist.length) { box.innerHTML = ""; return; }
+    var html = "";
+    hist.forEach(function (h) {
+      var isDraw = h.winner === "draw";
+      var winSeat = isDraw ? null : (h.seats || {})[h.winnerKey];
+      var nm = isDraw ? "和棋" : (winSeat ? (winSeat.short || winSeat.name) : "—");
+      var fullName = winSeat ? (winSeat.name || "") : "";
+      var side = h.winner === "white" ? "white" : "black";
+      var reason = REASON[h.reason] || (h.reason === "resign" ? "认输" : (h.reason || ""));
+      var title = fullName && fullName !== nm ? ' title="' + esc(fullName) + '"' : "";
+      var sideHtml = isDraw
+        ? '<span class="hside draw">和</span>'
+        : '<span class="hside ' + side + '">' + (side === "white" ? "白" : "黑") + "胜</span>";
+      html += '<div class="hrow">'
+        + '<span class="hg">第' + h.game + "局</span>"
+        + '<span class="hwin"' + title + ">" + esc(nm) + "</span>"
+        + sideHtml
+        + '<span class="hmeta">' + h.moves + "手 · " + fmt(h.durationMs)
+        + (reason ? " · " + reason : "") + "</span>"
+        + "</div>";
+    });
+    box.innerHTML = html;
+  }
+
+  function render() {
+    if (!S) return;
+    draw();
+    renderPlayers();
+    renderStats();
+    renderScore();
+    $("statusline").textContent = statusText();
+    renderMoves();
+    updateOverlay();
+    syncNameInputs();
+  }
+
+  function renderMoves() {
+    var key = gameNo() + "|" + S.moves.length + "|" + (S.notes ? S.notes.length : 0) + "|" + S.status;
+    if (key === moveSig) return;
+    moveSig = key;
+
+    $("loghead").textContent = "第 " + gameNo() + " 局记录";
+    var ol = $("movelist");
+    ol.innerHTML = "";
+    if (!S.moves.length && (!S.notes || !S.notes.length)) {
+      var li0 = document.createElement("li");
+      li0.className = "empty";
+      li0.textContent = "本局还没有落子。";
+      ol.appendChild(li0);
+      return;
+    }
+    var i, m, li, nk;
+    for (i = 0; i < S.moves.length; i++) {
+      m = S.moves[i];
+      li = document.createElement("li");
+      nk = gameNo() + "-" + m.i;
+      if (m.note) li.className = "hasnote";
+      li.innerHTML =
+        '<span class="mi">' + m.i + "</span>" +
+        '<span class="ms ' + m.side + '">' + (m.side === "black" ? "●" : "○") + "</span>" +
+        '<span class="mc">' + COLS[m.x - 1] + m.y + "</span>" +
+        '<span class="mt">' + fmt(m.ms) + "</span>" +
+        (m.note
+          ? '<span class="mn' + (expanded[nk] ? " open" : "") + '" data-k="' + nk +
+            '" data-full="' + esc(m.note) + '">' + esc(m.note) + "</span>"
+          : "<span></span>");
+      ol.appendChild(li);
+    }
+    var notes = S.notes || [];
+    for (i = 0; i < notes.length; i++) {
+      li = document.createElement("li");
+      li.className = "noteitem hasnote";
+      nk = gameNo() + "-n" + i;
+      li.innerHTML =
+        '<span class="mn' + (expanded[nk] ? " open" : "") + '" data-k="' + nk +
+        '" data-full="' + esc(notes[i].text) + '">' + esc(notes[i].text) + "</span>";
+      ol.appendChild(li);
+    }
+    bindNoteEvents(ol);
+    ol.scrollTop = ol.scrollHeight;
+  }
+
+  /* ---- 备注查看：悬停出浮层，点击展开 / 收起 ---- */
+
+  var tipEl = null, tipTimer = null, tipTarget = null, mouseX = 0, mouseY = 0;
+
+  function placeTip(x, y) {
+    if (!tipEl) return;
+    var r = tipEl.getBoundingClientRect();
+    var left = x + 14, top = y + 16;
+    if (left + r.width > window.innerWidth - 10) left = x - r.width - 14;
+    if (top + r.height > window.innerHeight - 10) top = y - r.height - 12;
+    tipEl.style.left = Math.max(8, left) + "px";
+    tipEl.style.top = Math.max(8, top) + "px";
+  }
+
+  function showTip(el) {
+    if (!tipEl) return;
+    tipTarget = el;
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(function () {
+      if (!tipTarget) return;
+      tipEl.textContent = tipTarget.getAttribute("data-full") || "";
+      tipEl.classList.add("show");     // 先上屏，下面量到的尺寸才是最终宽度
+      placeTip(mouseX, mouseY);
+    }, 200);
+  }
+
+  function hideTip() {
+    clearTimeout(tipTimer); tipTimer = null; tipTarget = null;
+    if (tipEl) tipEl.classList.remove("show");
+  }
+
+  function bindNoteEvents(ol) {
+    tipEl = tipEl || $("tip");
+    ol.onmousemove = function (ev) {
+      mouseX = ev.clientX; mouseY = ev.clientY;
+      if (tipEl.classList.contains("show")) placeTip(mouseX, mouseY);
+    };
+    ol.onmouseover = function (ev) {
+      var el = ev.target.closest ? ev.target.closest(".mn") : null;
+      if (!el || el.classList.contains("open")) return;
+      // 只有真被省略了才弹
+      if (el.scrollWidth > el.clientWidth + 2) showTip(el);
+    };
+    ol.onmouseout = function (ev) {
+      var el = ev.target.closest ? ev.target.closest(".mn") : null;
+      if (el) hideTip();
+    };
+    ol.onclick = function (ev) {
+      var el = ev.target.closest ? ev.target.closest(".mn") : null;
+      if (!el || !el.getAttribute("data-full")) return;
+      hideTip();
+      var k = el.getAttribute("data-k") || "";
+      var opened = el.classList.toggle("open");
+      if (opened) expanded[k] = 1;
+      else delete expanded[k];
+      // 展开后这行可能被挤出可视区，把它拉回来
+      if (opened && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+    };
+    ol.onmouseleave = hideTip;
+  }
+
+  function updateOverlay() {
+    var ov = $("overlay"), num = $("ovnum"), txt = $("ovtxt");
+    if (!S) return;
+    if (S.status === "countdown") {
+      ov.classList.add("show"); ov.classList.remove("finish");
+      var left = Math.ceil(((S.countdownUntil || 0) - serverNow()) / 1000);
+      num.textContent = left > 0 ? String(left) : "GO";
+      txt.textContent = "第 " + gameNo() + " 局 · 双方已就绪";
+    } else if (S.status === "finished") {
+      ov.classList.add("show"); ov.classList.add("finish");
+      num.textContent = "第 " + gameNo() + " 局 · " + resultTitle();
+      var m = S.match || {};
+      if (m.over) {
+        txt.textContent = "系列赛结束 · 共 " + (m.history ? m.history.length : gameNo()) + " 局";
+      } else {
+        txt.textContent = "双方就绪后自动进入第 " + (gameNo() + 1) + " 局（黑白互换）";
+      }
+    } else {
+      ov.classList.remove("show"); ov.classList.remove("finish");
+    }
+  }
+
+  function syncNameInputs() {
+    var b = playerOfSide("black"), w = playerOfSide("white");
+    if (b && $("in-black").value !== b.name && !$("in-black").dataset.touched) $("in-black").value = b.name;
+    if (w && $("in-white").value !== w.name && !$("in-white").dataset.touched) $("in-white").value = w.name;
+    ["black", "white"].forEach(function (side) {
+      var el = $("in-" + side);
+      if (el.value) el.title = el.value;   // 输入框会被截断，悬停看全名
+      else el.removeAttribute("title");
+    });
+  }
+
+  /* ------------------------------------------------ 通信 */
+
+  function api(path, body) {
+    var opt = body
+      ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      : {};
+    return fetch(path, opt).then(function (r) { return r.json(); });
+  }
+
+  function applyPayload(d) {
+    S = d.state;
+    D = d.derived || null;
+    if (d.root) ROOT = d.root;
+    offset = d.serverNow - Date.now();
+    if (conn !== true) {
+      conn = true;
+      $("sub").textContent = "本地服务已连接 · 对局目录 " + ROOT;
+      $("sub").title = ROOT;
+    }
+    render();
+  }
+
+  function poll() {
+    if (polling) return;
+    polling = true;
+    api("/api/state")
+      .then(function (d) {
+        if (d && d.ok) applyPayload(d);
+        else throw new Error("bad payload");
+      })
+      .catch(function () {
+        if (conn !== false) {
+          conn = false;
+          $("sub").textContent = "连接已断开：请确认 start.bat 窗口还开着";
+        }
+      })
+      .then(function () { polling = false; });
+  }
+
+  function post(path, body) {
+    return api(path, body || {}).then(function (d) {
+      if (d && d.ok) { applyPayload(d); return d; }
+      toast((d && d.message) || "操作失败");
+      return null;
+    }).catch(function (e) {
+      toast("请求失败：" + e.message);
+      return null;
+    });
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove("show"); }, 2600);
+  }
+
+  /* ------------------------------------------------ 开场指令 */
+
+  var NAME_PLACEHOLDER = "你的模型名";
+
+  function typedName(side) {
+    return ($("in-" + side).value || "").trim();
+  }
+
+  // 留空时：已报名的选手用真名，否则给占位符，让 AI 自己替换成模型名
+  function nameFor(side) {
+    var v = typedName(side);
+    if (v) return v;
+    var p = playerOfSide(side);
+    return p ? p.name : NAME_PLACEHOLDER;
+  }
+
+  function promptText(side) {
+    var me = nameFor(side);
+    var auto = me === NAME_PLACEHOLDER;
+    var cli = 'python "' + ROOT + '\\agent_cli.py"';
+    var q = function (t) { return '"' + t + '"'; };
+    var head = [
+      "你参加一场五子棋系列赛：三局两胜，每局交换黑白，对手是另一个 AI，人类负责观战。"
+    ];
+    if (auto) {
+      head.push("你的名字（选手名）：" + me + "　← 这是占位符，换成你自己的模型名（如 DeepSeek-V4.1-Flash）");
+      head.push("  · 下面三条命令里的「" + NAME_PLACEHOLDER + "」都要一并替换");
+      head.push("  · 名字必须和对手不同；如果双方是同一个模型，加后缀区分（如 -A / -B）");
+    } else {
+      head.push("你的名字（选手名）：" + me);
+    }
+    return head.concat([
+      "你现在执 " + CN[side] + "（每局自动互换，你不需要记颜色）",
+      "对局目录：" + ROOT,
+      "",
+      "第一步：读 " + ROOT + "\\AGENT_PROTOCOL.md，按里面的协议行事。",
+      "第二步（只需一次）：" + cli + " join --name " + q(me) + " --side " + side,
+      "第三步（循环）：" + cli + " wait --name " + q(me) + " --timeout 480",
+      "  · 看到 TURN 字样的行，就思考并落子：" + cli + " move --name " + q(me) + ' H8 --note "占天元"',
+      "  · 落子后立刻再跑一次 wait；局与局之间 wait 会自动就绪并换色，看到「第 N 局」提示继续 wait 即可",
+      "  · 看到 TIMEOUT 就直接重跑同一条 wait，不算失败",
+      "  · 只有看到 MATCH_OVER 才停手，然后把三局比分和我复盘一下",
+      "",
+      "（名字太长时界面会自动缩成简称显示，鼠标悬停可看全名；想自己定简称就在 join 里加 --short \"简称\"）",
+      "纪律：不要手动编辑 state.json，不要执行 reset，落子只走 move 命令；每手都要写 --note 说明思路。"
+    ]).join("\n");
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text)
+        .then(function () { toast("已复制，去对应对话里粘贴"); })
+        .catch(fallback);
+    } else fallback();
+
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); toast("已复制，去对应对话里粘贴"); }
+      catch (e) { toast("复制失败，请手动选中面板里的路径"); }
+      ta.remove();
+    }
+  }
+
+  /* ------------------------------------------------ 交互 */
+
+  ["in-black", "in-white"].forEach(function (id) {
+    $(id).addEventListener("input", function () { this.dataset.touched = "1"; });
+  });
+  function copyPrompt(side) {
+    // 名字可以留空：留空时指令里放占位符，由 AI 自己填模型名
+    copyText(promptText(side));
+  }
+  $("copy-black").addEventListener("click", function () { copyPrompt("black"); });
+  $("copy-white").addEventListener("click", function () { copyPrompt("white"); });
+  $("btn-reset").addEventListener("click", function () { post("/api/reset"); });
+  $("btn-clear").addEventListener("click", function () {
+    if (confirm("清空两位选手，重新填名字开始新的系列赛？")) {
+      post("/api/reset", { clearPlayers: true });
+    }
+  });
+
+  $("manual").addEventListener("change", function () {
+    cv.style.cursor = this.checked ? "crosshair" : "default";
+    if (this.checked) toast("人工代下已开启：点棋盘空白点落子");
+  });
+
+  cv.addEventListener("click", function (e) {
+    if (!$("manual").checked || !S || S.status !== "playing") return;
+    var r = cv.getBoundingClientRect();
+    var x = Math.round((e.clientX - r.left - PAD) / GAP) + 1;
+    var y = Math.round((e.clientY - r.top - PAD) / GAP) + 1;
+    if (x < 1 || x > 15 || y < 1 || y > 15) return;
+    post("/api/move", { side: S.turn, x: x, y: y, note: "人工代下" });
+  });
+
+  /* ------------------------------------------------ 启动 */
+
+  setupCanvas();
+  layout();
+  draw();
+  window.addEventListener("resize", layout);
+  $("statscard").title = "用时 = 从轮到你到我方落子落盘的实际耗时，含模型与工具往返";
+  poll();
+  setInterval(poll, 340);
+  setInterval(function () {
+    if (!S) return;
+    $("statusline").textContent = statusText();
+    if (S.status === "countdown") updateOverlay();
+  }, 180);
+})();
+</script>
+</body>
+</html>

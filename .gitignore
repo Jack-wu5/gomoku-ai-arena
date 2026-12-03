@@ -1,0 +1,12 @@
+# 运行态与机器缓存
+__pycache__/
+*.py[cod]
+port.txt
+state.json
+state.*.tmp
+.lock/
+records/
+
+# 打包临时产物
+_packtmp/
+*.zip
